@@ -1,6 +1,6 @@
 workflows:
   dopamine-terminus:
-    name: Dopamine Terminus → IPA → QQ Mail
+    name: Dopamine Terminus Build
     max_build_duration: 120
     instance_type: mac_mini_m2
     environment:
@@ -35,7 +35,7 @@ workflows:
         script: |
           export PATH="$HOME/theos/bin:$PATH"
           gmake NIGHTLY=$NIGHTLY
-      - name: 准备邮件附件(同时给 .tipa 和 .ipa)
+      - name: 准备邮件附件
         script: |
           mkdir -p "$CM_ARTIFACT_DIR"
           cp Application/*.tipa "$CM_ARTIFACT_DIR"/ 2>/dev/null || true
@@ -43,10 +43,9 @@ workflows:
           cp BaseBin/basebin.tar "$CM_ARTIFACT_DIR"/ 2>/dev/null || true
           ls -lh "$CM_ARTIFACT_DIR"
     artifacts:
-      - path: |
-          Application/*.tipa
-          BaseBin/basebin.tar
-        enclosing: true
+      paths:
+        - Application/*.tipa
+        - BaseBin/basebin.tar
     publishing:
       email:
         recipients:
