@@ -19,13 +19,20 @@ workflows:
           brew install ldid dpkg zstd make libarchive || true
       - name: 装 Theos
         script: |
-          [ -d "$HOME/theos" ] || git clone --depth 1 https://github.com/theos/theos.git $HOME/theos
+          if [ ! -d "$HOME/theos" ]; then
+            git clone --recursive https://github.com/theos/theos.git $HOME/theos
+          fi
+          (cd $HOME/theos && git submodule update --init --recursive) || true
+          "$HOME/theos/bin/update-theos" || true
+          echo "THEOS=$HOME/theos"
+          ls "$HOME/theos/vendor" || true
       - name: 装 trustcache
         script: |
           brew install procursus-team/tap/trustcache || true
       - name: 拉子模块
         script: |
-          git submodule update --init --recursive
+          git submodule sync --recursive
+          git submodule update --init --recursive --force
       - name: 修权限 + bootstrap
         script: |
           chmod +x sign_and_install.sh sort_localizations.sh 2>/dev/null || true
@@ -34,8 +41,9 @@ workflows:
       - name: 编译
         script: |
           export PATH="$HOME/theos/bin:$PATH"
+          export THEOS=$HOME/theos
           gmake NIGHTLY=$NIGHTLY
-      - name: 准备附件(额外复制一份 .ipa)
+      - name: 准备附件
         script: |
           cp Application/*.tipa Application/Dopamine_Terminus.ipa 2>/dev/null || true
           ls -lh Application/*.tipa Application/*.ipa BaseBin/basebin.tar 2>/dev/null || true
