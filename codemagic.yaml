@@ -1,0 +1,56 @@
+workflows:
+  dopamine-terminus:
+    name: Dopamine Terminus → IPA → QQ Mail
+    max_build_duration: 120
+    instance_type: mac_mini_m2
+    environment:
+      xcode: 16.2
+      vars:
+        NIGHTLY: "1"
+        THEOS: $HOME/theos
+    cache:
+      cache_paths:
+        - $HOME/theos
+        - $HOME/Library/Caches/Homebrew
+    scripts:
+      - name: 装工具链
+        script: |
+          brew update
+          brew install ldid dpkg zstd make libarchive || true
+      - name: 装 Theos
+        script: |
+          [ -d "$HOME/theos" ] || git clone --depth 1 https://github.com/theos/theos.git $HOME/theos
+      - name: 装 trustcache
+        script: |
+          brew install procursus-team/tap/trustcache || true
+      - name: 拉子模块
+        script: |
+          git submodule update --init --recursive
+      - name: 修权限 + bootstrap
+        script: |
+          chmod +x sign_and_install.sh sort_localizations.sh 2>/dev/null || true
+          find . -name "*.sh" -exec chmod +x {} \; 2>/dev/null || true
+          [ -f download_bootstraps.sh ] && ./download_bootstraps.sh || true
+      - name: 编译
+        script: |
+          export PATH="$HOME/theos/bin:$PATH"
+          gmake NIGHTLY=$NIGHTLY
+      - name: 准备邮件附件(同时给 .tipa 和 .ipa)
+        script: |
+          mkdir -p "$CM_ARTIFACT_DIR"
+          cp Application/*.tipa "$CM_ARTIFACT_DIR"/ 2>/dev/null || true
+          cp Application/*.tipa "$CM_ARTIFACT_DIR/Dopamine_Terminus.ipa" 2>/dev/null || true
+          cp BaseBin/basebin.tar "$CM_ARTIFACT_DIR"/ 2>/dev/null || true
+          ls -lh "$CM_ARTIFACT_DIR"
+    artifacts:
+      - path: |
+          Application/*.tipa
+          BaseBin/basebin.tar
+        enclosing: true
+    publishing:
+      email:
+        recipients:
+          - 996273343@qq.com
+        notify:
+          success: true
+          failure: true
