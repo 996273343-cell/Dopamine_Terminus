@@ -2,6 +2,7 @@ workflows:
   dopamine-build:
     name: Dopamine Build and Upload
     instance_type: mac_mini_m2
+    xcode: 26.0.1
     max_build_duration: 120
     triggering:
       events:
@@ -30,18 +31,10 @@ workflows:
           echo "== sdks =="
           ls "$THEOS/sdks" || true
 
-      - name: Build trustcache (non-fatal)
+      - name: Skip trustcache
         script: |
-          set -uxo pipefail
-          cd "$CM_BUILD_DIR"
-          rm -rf trustcache
-          git clone https://github.com/CRKatri/trustcache || true
-          cd trustcache || exit 0
-          export CFLAGS="$CFLAGS -I$(brew --prefix openssl)/include -arch arm64"
-          export LDFLAGS="$LDFLAGS -L$(brew --prefix openssl)/lib -arch arm64"
-          gmake -j"$(sysctl -n hw.logicalcpu)" OPENSSL=1 2>&1 | tail -20 || true
-          sudo cp trustcache /usr/local/bin/ 2>/dev/null || cp trustcache /usr/local/bin/ 2>/dev/null || echo "WARN: trustcache 装失败(仅打包需要,继续)"
-          command -v trustcache && trustcache 2>&1 | head -3 || echo "WARN: trustcache 仍不可用"
+          echo "Skip trustcache build; only needed for packaging BaseBin"
+          exit 0
 
       - name: Download Bootstraps
         script: |
@@ -87,7 +80,7 @@ workflows:
 
           echo "== 产物 =="
           ls -lh Application/*.ipa Application/*.tipa 2>/dev/null || true
-          test -f Application/Dopamine.ipa || test -f Application/Dopamine.tipa || echo "WARN: 未生成 ipa/tipa(检查 BaseBin 打包)"
+          test -f Application/Dopamine.ipa || test -f Application/Dopamine.tipa || echo "WARN: 未生成 ipa/tipa"
 
     artifacts:
       - Application/Dopamine.ipa
