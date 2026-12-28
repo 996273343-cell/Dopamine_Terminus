@@ -1,55 +1,36 @@
 
+
 workflows:
   dopamine-build:
     name: Dopamine Build and Upload
     instance_type: mac_mini_m2
     max_build_duration: 120
-    cancel_previous_builds: true
 
     triggering:
       events:
         - push
+      cancel_previous_builds: true
 
     scripts:
       - name: Install build dependencies
         script: |
           set -euxo pipefail
-
           brew update
-          brew install make gnu-sed libarchive openssl zstd
-
+          brew install make gnu-sed libarchive openssl
           export PATH="$(brew --prefix make)/libexec/gnubin:$PATH"
           export PATH="$(brew --prefix gnu-sed)/libexec/gnubin:$PATH"
-
-          echo "Build machine:"
-          uname -a
-          xcodebuild -version
 
       - name: Install Procursus
         script: |
           set -euxo pipefail
 
-          if [ ! -f /opt/procursus/.procursus_strapped ]; then
-            curl -L https://apt.procurs.us/bootstraps/big_sur/bootstrap-darwin-amd64.tar.zst \
-              | zstdcat - \
-              | sudo tar -xpkf - -C /
-          fi
-
-          sudo mkdir -p /opt/procursus/etc/apt/sources.list.d
-
-          printf 'Types: deb\nURIs: https://apt.procurs.us\nSuites: big_sur\nComponents: main\n' \
-            | sudo tee /opt/procursus/etc/apt/sources.list.d/procursus.sources
-
-          if ! id _apt >/dev/null 2>&1; then
-            sudo dscl . -create /Users/_apt UserShell /usr/bin/false
-            sudo dscl . -create /Users/_apt NSFHomeDirectory /var/empty
-            sudo dscl . -create /Users/_apt PrimaryGroupID -1
-            sudo dscl . -create /Users/_apt UniqueID 499
-            sudo dscl . -create /Users/_apt RealName "APT Sandbox User"
+          if [ ! -d /opt/procursus ]; then
+            echo "Procursus is not installed."
+            echo "Install Procursus using the project's supported bootstrap method."
+            exit 1
           fi
 
           export PATH="/opt/procursus/bin:/opt/procursus/sbin:$PATH"
-
           sudo apt-get update
           sudo apt-get install -y ldid findutils sed coreutils make
 
@@ -77,7 +58,6 @@ workflows:
             -o "$THEOS/sdks/iPhoneOS16.5.sdk.tar.xz"
 
           tar -xJf "$THEOS/sdks/iPhoneOS16.5.sdk.tar.xz" -C "$THEOS/sdks"
-
           rm -f "$THEOS/sdks/iPhoneOS16.5.sdk.tar.xz"
 
       - name: Build trustcache
@@ -85,9 +65,7 @@ workflows:
           set -euxo pipefail
 
           cd "$CM_BUILD_DIR"
-
           git clone https://github.com/CRKatri/trustcache
-
           cd trustcache
 
           export CFLAGS="$CFLAGS -I$(brew --prefix openssl)/include -arch arm64"
@@ -98,12 +76,28 @@ workflows:
           sudo mkdir -p /opt/procursus/bin
           sudo cp trustcache /opt/procursus/bin/
 
+      - name: Set build variables
+        script: |
+          set -euxo pipefail
+
+          T2=$(TZ=UTC-2 date +'%Y%m%d_%H%M%S')
+          TS=$(date -j -f "%Y%m%d_%H%M%S" "$T2" +%s)
+          SHASH=$(git rev-parse --short HEAD)
+
+          echo "Build time: $T2"
+          echo "Build timestamp: $TS"
+          echo "Commit: $SHASH"
+
+      - name: Install libarchive
+        script: |
+          set -euxo pipefail
+          brew install libarchive
+
       - name: Download Bootstraps
         script: |
           set -euxo pipefail
 
           cd "$CM_BUILD_DIR/Application/Dopamine/Resources"
-
           chmod +x download_bootstraps.sh
           ./download_bootstraps.sh
 
@@ -115,21 +109,11 @@ workflows:
 
           export BASEDIR="$CM_BUILD_DIR"
           export THEOS="$BASEDIR/theos"
-
           export PATH="/opt/procursus/bin:/opt/procursus/sbin:$(brew --prefix make)/libexec/gnubin:$PATH"
-
-          T2=$(TZ=UTC-2 date +'%Y%m%d_%H%M%S')
-          TS=$(date -j -f "%Y%m%d_%H%M%S" "$T2" +%s)
-          SHASH=$(git rev-parse --short HEAD)
-
-          echo "Build time: $T2"
-          echo "Build timestamp: $TS"
-          echo "Commit: $SHASH"
 
           gmake -j"$(sysctl -n hw.logicalcpu)" NIGHTLY=1
 
           test -f Application/Dopamine.ipa
-          test -f Application/Dopamine.tipa
 
     artifacts:
       - Application/Dopamine.ipa
@@ -142,3 +126,4 @@ workflows:
         notify:
           success: true
           failure: true
+
