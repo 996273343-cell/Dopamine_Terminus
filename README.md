@@ -16,9 +16,11 @@ Bản tích hợp thử nghiệm kết hợp nền tảng rootless jailbreak [`o
 
 ---
 
-## Yêu cầu Build
-- **Không build được trên macOS Big Sur / Xcode 13.2.1** (do project dùng `objectVersion = 70` / `PBXFileSystemSynchronizedRootGroup` của Xcode 16+ và SDK mới).
-- Build thông qua **GitHub Actions (`macos-latest`)** bằng workflow `.github/workflows/main.yml` (tự cài Xcode mới nhất, Procursus, Theos, `trustcache`, `libarchive` và tải bootstrap).
+## Yêu cầu Build (macOS & Xcode)
+- **macOS hỗ trợ**: **macOS Sonoma 14.5 trở lên** hoặc **macOS Sequoia 15.x** *(không build được trên macOS Big Sur 11 / Monterey 12 / Ventura 13)*.
+- **Xcode hỗ trợ**: **Xcode 16.0 trở lên** (khuyên dùng **Xcode 16.2 – 16.4** hoặc `latest-stable`), vì project sử dụng định dạng `objectVersion = 70` (`PBXFileSystemSynchronizedRootGroup`) và target deployment `26.1`.
+- **Công cụ đi kèm**: `Theos`, `Procursus` (`ldid`, `trustcache`, `findutils`, `coreutils`, `sed`), `gmake`, `libarchive`.
+- **Build nhanh qua GitHub Actions**: chạy workflow `.github/workflows/main.yml` (`runs-on: macos-latest`, tự cài Xcode `latest-stable` + toàn bộ toolchain và chạy `gmake NIGHTLY=1`).
 
 ---
 
