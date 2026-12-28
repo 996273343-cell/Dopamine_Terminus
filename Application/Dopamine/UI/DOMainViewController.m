@@ -32,6 +32,49 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
     [self setupStack];
+    [self setupCornerCredits];
+}
+
+- (void)setupCornerCredits
+{
+    UIButton *btn1 = [UIButton buttonWithType:UIButtonTypeSystem];
+    [btn1 setTitle:@"Ninh Dz" forState:UIControlStateNormal];
+    btn1.titleLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightMedium];
+    [btn1 setTitleColor:[UIColor colorWithWhite:1.0 alpha:0.65] forState:UIControlStateNormal];
+    btn1.contentHorizontalAlignment = UIControlContentHorizontalAlignmentRight;
+    [btn1 addTarget:self action:@selector(openNinhDzLink) forControlEvents:UIControlEventTouchUpInside];
+
+    UIButton *btn2 = [UIButton buttonWithType:UIButtonTypeSystem];
+    [btn2 setTitle:@"Phong Gay" forState:UIControlStateNormal];
+    btn2.titleLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightMedium];
+    [btn2 setTitleColor:[UIColor colorWithWhite:1.0 alpha:0.65] forState:UIControlStateNormal];
+    btn2.contentHorizontalAlignment = UIControlContentHorizontalAlignmentRight;
+    [btn2 addTarget:self action:@selector(openPhongGayLink) forControlEvents:UIControlEventTouchUpInside];
+
+    UIStackView *cornerStack = [[UIStackView alloc] initWithArrangedSubviews:@[btn1, btn2]];
+    cornerStack.translatesAutoresizingMaskIntoConstraints = NO;
+    cornerStack.axis = UILayoutConstraintAxisVertical;
+    cornerStack.alignment = UIStackViewAlignmentTrailing;
+    cornerStack.spacing = 1;
+    [self.view addSubview:cornerStack];
+
+    UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
+    [NSLayoutConstraint activateConstraints:@[
+        [cornerStack.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-16],
+        [cornerStack.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-8],
+    ]];
+}
+
+- (void)openNinhDzLink
+{
+    NSURL *url = [NSURL URLWithString:@"https://github.com/HHNiOS"];
+    if (url) [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+}
+
+- (void)openPhongGayLink
+{
+    NSURL *url = [NSURL URLWithString:@"https://github.com/dunkeyyfong"];
+    if (url) [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
 }
 
 -(void)setupStack
