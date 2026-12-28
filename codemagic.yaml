@@ -35,17 +35,14 @@ workflows:
         script: |
           export PATH="$HOME/theos/bin:$PATH"
           gmake NIGHTLY=$NIGHTLY
-      - name: 准备邮件附件
+      - name: 准备附件(额外复制一份 .ipa)
         script: |
-          mkdir -p "$CM_ARTIFACT_DIR"
-          cp Application/*.tipa "$CM_ARTIFACT_DIR"/ 2>/dev/null || true
-          cp Application/*.tipa "$CM_ARTIFACT_DIR/Dopamine_Terminus.ipa" 2>/dev/null || true
-          cp BaseBin/basebin.tar "$CM_ARTIFACT_DIR"/ 2>/dev/null || true
-          ls -lh "$CM_ARTIFACT_DIR"
+          cp Application/*.tipa Application/Dopamine_Terminus.ipa 2>/dev/null || true
+          ls -lh Application/*.tipa Application/*.ipa BaseBin/basebin.tar 2>/dev/null || true
     artifacts:
-      paths:
-        - Application/*.tipa
-        - BaseBin/basebin.tar
+      - Application/*.tipa
+      - Application/*.ipa
+      - BaseBin/basebin.tar
     publishing:
       email:
         recipients:
