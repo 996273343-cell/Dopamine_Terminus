@@ -28,7 +28,19 @@ workflows:
           ls "$HOME/theos/vendor" || true
       - name: 装 trustcache
         script: |
-          brew install procursus-team/tap/trustcache || true
+          if ! command -v trustcache >/dev/null 2>&1; then
+            brew install procursus-team/tap/trustcache || true
+          fi
+          if ! command -v trustcache >/dev/null 2>&1; then
+            echo "brew 没装上，改下静态二进制..."
+            curl -L -o /tmp/trustcache \
+              https://github.com/ProcursusTeam/trustcache/releases/latest/download/trustcache \
+              || curl -L -o /tmp/trustcache \
+              https://apt.procurs.us/pool/main/t/trustcache/trustcache_0.1_iphoneos-arm64.deb
+            chmod +x /tmp/trustcache
+            sudo mv /tmp/trustcache /usr/local/bin/trustcache 2>/dev/null || mv /tmp/trustcache /usr/local/bin/trustcache
+          fi
+          command -v trustcache && trustcache --help | head -5 || echo "WARN: trustcache 仍不可用"
       - name: 拉子模块
         script: |
           git submodule sync --recursive
@@ -40,7 +52,7 @@ workflows:
           [ -f download_bootstraps.sh ] && ./download_bootstraps.sh || true
       - name: 编译
         script: |
-          export PATH="$HOME/theos/bin:$PATH"
+          export PATH="/usr/local/bin:/opt/homebrew/bin:$HOME/theos/bin:$PATH"
           export THEOS=$HOME/theos
           gmake NIGHTLY=$NIGHTLY
       - name: 准备附件
