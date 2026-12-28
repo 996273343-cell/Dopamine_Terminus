@@ -1,161 +1,139 @@
+
 workflows:
-  dopamine-terminus:
-    name: Dopamine Terminus Build
-    max_build_duration: 120
+  dopamine-build:
+    name: Dopamine Build and Upload
     instance_type: mac_mini_m2
-    environment:
-      xcode: 16.2
-      vars:
-        NIGHTLY: "1"
-        THEOS: $HOME/theos
-    cache:
-      cache_paths:
-        - $HOME/theos
-        - $HOME/Library/Caches/Homebrew
+    max_build_duration: 120
+    cancel_previous_builds: true
+
     triggering:
-      events: []
-      branch_patterns:
-        - pattern: main
-          include: true
-          source: true
-      cancel_previous_builds: true
+      events:
+        - push
+
     scripts:
-      - name: 装工具链
+      - name: Install build dependencies
         script: |
-          export PATH="/usr/local/bin:/opt/homebrew/bin:$PATH"
-          brew update || true
-          brew install ldid dpkg zstd make libarchive coreutils || true
-          chmod +x BaseBin/tar 2>/dev/null || true
-          echo "== 工具链 =="
-          which ldid tar make clang git || true
+          set -euxo pipefail
 
-      - name: 装 Theos
+          brew update
+          brew install make gnu-sed libarchive openssl zstd
+
+          export PATH="$(brew --prefix make)/libexec/gnubin:$PATH"
+          export PATH="$(brew --prefix gnu-sed)/libexec/gnubin:$PATH"
+
+          echo "Build machine:"
+          uname -a
+          xcodebuild -version
+
+      - name: Install Procursus
         script: |
-          export PATH="/usr/local/bin:/opt/homebrew/bin:$PATH"
-          if [ ! -d "$HOME/theos" ]; then
-            git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
-          fi
-          (cd "$HOME/theos" && git submodule update --init --recursive) || true
-          "$HOME/theos/bin/update-theos" || true
-          echo "THEOS=$HOME/theos"
-          ls "$HOME/theos/vendor" || true
+          set -euxo pipefail
 
-      - name: 装 trustcache（三路兜底）
-        script: |
-          set +e
-          export PATH="/usr/local/bin:/opt/homebrew/bin:$PATH"
-          TC=/usr/local/bin/trustcache
-
-          have_tc() { command -v trustcache >/dev/null 2>&1 && trustcache 2>&1 | grep -qi "usage\|create\|interact"; }
-
-          if have_tc; then
-            echo "== trustcache 已存在: $(command -v trustcache)"
-          else
-            echo "== [1/3] 尝试 brew tap"
-            brew install procursus-team/tap/trustcache || true
+          if [ ! -f /opt/procursus/.procursus_strapped ]; then
+            curl -L https://apt.procurs.us/bootstraps/big_sur/bootstrap-darwin-amd64.tar.zst \
+              | zstdcat - \
+              | sudo tar -xpkf - -C /
           fi
 
-          if ! have_tc; then
-            echo "== [2/3] 现编 CRKatri/trustcache"
-            D=$(mktemp -d)
-            if git clone --depth 1 https://github.com/CRKatri/trustcache.git "$D" 2>/dev/null && [ -d "$D" ]; then
-              (cd "$D" && (make 2>&1 | tail -20))
-              if [ ! -x "$D/trustcache" ]; then
-                echo "-- make 没出二进制，改 clang 直编"
-                clang -O2 -o "$D/trustcache" "$D"/*.c -I"$D" 2>&1 | tail -20
-              fi
-              if [ -x "$D/trustcache" ]; then
-                sudo cp "$D/trustcache" "$TC" 2>/dev/null || cp "$D/trustcache" "$TC"
-                chmod +x "$TC"
-              fi
-            fi
-            rm -rf "$D"
+          sudo mkdir -p /opt/procursus/etc/apt/sources.list.d
+
+          printf 'Types: deb\nURIs: https://apt.procurs.us\nSuites: big_sur\nComponents: main\n' \
+            | sudo tee /opt/procursus/etc/apt/sources.list.d/procursus.sources
+
+          if ! id _apt >/dev/null 2>&1; then
+            sudo dscl . -create /Users/_apt UserShell /usr/bin/false
+            sudo dscl . -create /Users/_apt NSFHomeDirectory /var/empty
+            sudo dscl . -create /Users/_apt PrimaryGroupID -1
+            sudo dscl . -create /Users/_apt UniqueID 499
+            sudo dscl . -create /Users/_apt RealName "APT Sandbox User"
           fi
 
-          if ! have_tc; then
-            echo "== [3/3] 下 CRKatri macOS arm64 预编译"
-            for u in \
-              "https://github.com/CRKatri/trustcache/releases/download/v2.0/trustcache_macos_arm64" \
-              "https://github.com/CRKatri/trustcache/releases/latest/download/trustcache_macos_arm64" ; do
-              curl -fL --retry 2 -o /tmp/tc_bin "$u" && break
-            done
-            if [ -s /tmp/tc_bin ] && file /tmp/tc_bin | grep -qi "mach-o\|executable"; then
-              chmod +x /tmp/tc_bin
-              sudo cp /tmp/tc_bin "$TC" 2>/dev/null || cp /tmp/tc_bin "$TC"
-            fi
-          fi
+          export PATH="/opt/procursus/bin:/opt/procursus/sbin:$PATH"
 
-          echo "===== trustcache 最终检查 ====="
-          if have_tc; then
-            command -v trustcache
-            trustcache 2>&1 | head -5
-            echo "trustcache OK"
-          else
-            echo "FATAL: trustcache 三路全部失败"
-            ls -la /usr/local/bin/ | head -20
-            file /tmp/tc_bin 2>/dev/null | head -2
-            exit 1
-          fi
+          sudo apt-get update
+          sudo apt-get install -y ldid findutils sed coreutils make
 
-      - name: 拉子模块
+      - name: Install Theos and iOS SDK
         script: |
-          git submodule sync --recursive
-          git submodule update --init --recursive --force
-          echo "== 子模块 =="
-          ls BaseBin/ Application/Dopamine/Exploits/ 2>/dev/null | head -40
+          set -euxo pipefail
 
-      - name: 修权限 + bootstrap
-        script: |
-          chmod +x sign_and_install.sh sort_localizations.sh 2>/dev/null || true
-          find . -name "*.sh" -exec chmod +x {} \; 2>/dev/null || true
-          chmod +x BaseBin/tar 2>/dev/null || true
-          if [ -f download_bootstraps.sh ]; then ./download_bootstraps.sh || true; fi
+          export BASEDIR="$CM_BUILD_DIR"
+          export THEOS="$BASEDIR/theos"
 
-      - name: 编译
-        script: |
-          export PATH="/usr/local/bin:/opt/homebrew/bin:$HOME/theos/bin:$PATH"
-          export THEOS=$HOME/theos
-          echo "== 编译前硬校验 =="
-          command -v trustcache >/dev/null 2>&1 || { echo "FATAL: trustcache 不在 PATH"; exit 1; }
-          trustcache 2>&1 | head -3
-          command -v ldid tar gmake make || true
-          echo "== 开始 gmake NIGHTLY=1 =="
-          gmake NIGHTLY=1 2>&1 | tee build.log
-          RC=${PIPESTATUS[0]}
-          echo "== gmake exit=$RC =="
-          if [ "$RC" != "0" ]; then
-            echo "----- 失败诊断 -----"
-            ls -lhR BaseBin/.build 2>/dev/null | head -40
-            ls -lh Application/ 2>/dev/null | head -30
-            tail -40 build.log
-            exit 1
-          fi
-          echo "== gmake 成功 =="
-          ls -lhR BaseBin/.build 2>/dev/null | head -40
+          mkdir -p "$THEOS/sdks"
 
-      - name: 准备附件
+          curl -fsSL \
+            https://raw.githubusercontent.com/theos/theos/master/bin/install-theos \
+            -o install-theos.sh
+
+          gsed -E \
+            "/^\s*get_theos\s*$/,+1 s/^(\s*)(get_sdks)\s*$/\1mkdir -p \${THEOS}\/sdks\n\1touch \${THEOS}\/sdks\/sdk\n\1\2/g" \
+            -i install-theos.sh
+
+          bash install-theos.sh
+
+          curl -fL \
+            https://github.com/theos/sdks/releases/latest/download/iPhoneOS16.5.sdk.tar.xz \
+            -o "$THEOS/sdks/iPhoneOS16.5.sdk.tar.xz"
+
+          tar -xJf "$THEOS/sdks/iPhoneOS16.5.sdk.tar.xz" -C "$THEOS/sdks"
+
+          rm -f "$THEOS/sdks/iPhoneOS16.5.sdk.tar.xz"
+
+      - name: Build trustcache
         script: |
-          cd "$CM_BUILD_DIR" 2>/dev/null || true
-          echo "===== 收集产物 ====="
-          # IPA / TIPA
-          if ls Application/*.tipa >/dev/null 2>&1; then
-            cp Application/*.tipa Application/Dopamine_Terminus.ipa
-          elif ls Application/*.ipa >/dev/null 2>&1; then
-            cp Application/*.ipa Application/Dopamine_Terminus.ipa
-          fi
-          # 兜底：全仓搜
-          find . -maxdepth 4 \( -name "*.ipa" -o -name "*.tipa" \) -exec ls -lh {} \; 2>/dev/null || true
-          echo "----- 关键产物 -----"
-          ls -lh Application/*.ipa Application/*.tipa BaseBin/basebin.tar BaseBin/.build/basebin.tc 2>/dev/null || true
-          echo "----- 全盘搜 tar/tc -----"
-          find . -maxdepth 4 \( -name "basebin.tar" -o -name "basebin.tc" \) -exec ls -lh {} \; 2>/dev/null || true
+          set -euxo pipefail
+
+          cd "$CM_BUILD_DIR"
+
+          git clone https://github.com/CRKatri/trustcache
+
+          cd trustcache
+
+          export CFLAGS="$CFLAGS -I$(brew --prefix openssl)/include -arch arm64"
+          export LDFLAGS="$LDFLAGS -L$(brew --prefix openssl)/lib -arch arm64"
+
+          gmake -j"$(sysctl -n hw.logicalcpu)" OPENSSL=1
+
+          sudo mkdir -p /opt/procursus/bin
+          sudo cp trustcache /opt/procursus/bin/
+
+      - name: Download Bootstraps
+        script: |
+          set -euxo pipefail
+
+          cd "$CM_BUILD_DIR/Application/Dopamine/Resources"
+
+          chmod +x download_bootstraps.sh
+          ./download_bootstraps.sh
+
+      - name: Build Dopamine
+        script: |
+          set -euxo pipefail
+
+          cd "$CM_BUILD_DIR"
+
+          export BASEDIR="$CM_BUILD_DIR"
+          export THEOS="$BASEDIR/theos"
+
+          export PATH="/opt/procursus/bin:/opt/procursus/sbin:$(brew --prefix make)/libexec/gnubin:$PATH"
+
+          T2=$(TZ=UTC-2 date +'%Y%m%d_%H%M%S')
+          TS=$(date -j -f "%Y%m%d_%H%M%S" "$T2" +%s)
+          SHASH=$(git rev-parse --short HEAD)
+
+          echo "Build time: $T2"
+          echo "Build timestamp: $TS"
+          echo "Commit: $SHASH"
+
+          gmake -j"$(sysctl -n hw.logicalcpu)" NIGHTLY=1
+
+          test -f Application/Dopamine.ipa
+          test -f Application/Dopamine.tipa
 
     artifacts:
-      - Application/*.ipa
-      - Application/*.tipa
-      - BaseBin/basebin.tar
-      - BaseBin/.build/basebin.tc
-      - build.log
+      - Application/Dopamine.ipa
+      - Application/Dopamine.tipa
 
     publishing:
       email:
