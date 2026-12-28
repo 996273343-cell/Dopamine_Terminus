@@ -67,7 +67,6 @@ workflows:
           export CODE_SIGNING_ALLOWED=NO
           cd "$CM_BUILD_DIR"
 
-          # 修 Titan target 写死的 26.1 (pbxproj 不是 plist, 只能用 sed)
           PBX=Application/Dopamine.xcodeproj/project.pbxproj
           if [ -f "$PBX" ]; then
             echo "== patch IPHONEOS_DEPLOYMENT_TARGET 26.1 -> 15.0 =="
@@ -75,7 +74,6 @@ workflows:
             grep -c "IPHONEOS_DEPLOYMENT_TARGET = 15.0" "$PBX" || true
           fi
 
-          # 清旧缓存
           cd Application && rm -rf build
           xcodebuild clean -project Dopamine.xcodeproj -scheme Dopamine -configuration Debug 2>&1 | tail -5 || true
           cd "$CM_BUILD_DIR"
@@ -98,8 +96,8 @@ workflows:
           test -f Application/Dopamine.ipa || test -f Application/Dopamine.tipa || echo "WARN: 未生成 ipa/tipa(检查 BaseBin 打包)"
 
     artifacts:
-      - path: Application/*.ipa
-      - path: Application/*.tipa
+      - Application/Dopamine.ipa
+      - Application/Dopamine.tipa
 
     publishing:
       email:
